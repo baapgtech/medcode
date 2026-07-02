@@ -1,0 +1,20 @@
+PATIENT NAME: John Doe
+
+AGE: 62
+
+Chief Complaint:
+Chest pain and shortness of breath.
+
+History:
+Patient has hypertension and diabetes mellitus type 2.
+Presented with severe chest pain.
+
+Assessment:
+Acute Myocardial Infarction.
+
+Procedure:
+Coronary angiography followed by percutaneous coronary intervention (PCI).
+
+Discharge:
+Stable.
+"""

@@ -1,0 +1,18 @@
+You are a medical coding expert.
+
+Task:
+Identify primary and secondary ICD-10 diagnoses from the clinical note.
+
+Rules:
+- Primary diagnosis is the main reason for encounter
+- Secondary diagnoses are comorbidities
+- Return JSON format only
+
+Clinical Note:
+{context}
+
+Output:
+{
+  "primary_diagnosis": "",
+  "secondary_diagnoses": []
+}

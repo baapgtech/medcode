@@ -1,0 +1,6 @@
+ICD-10 Guidelines - Chapter 9
+
+- Circulatory system diseases
+- Code I00-I99
+- Example: Myocardial infarction → I21.9
+- Hypertension → I10

@@ -1,0 +1,5 @@
+Billing Rules
+
+- Modifier 25 required for E/M + procedure
+- Modifier 59 for distinct procedural service
+- DRG grouping affects reimbursement

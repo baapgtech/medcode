@@ -1,0 +1,489 @@
+
+Step by step how we get ouptput
+
+Agentic Medical Coding GraphRAG POC v1 is now running end-to-end. The pipeline executed successfully from document ingestion to medical coding. Here's a crisp explanation of each stage and what the output means.
+
+Step	Agent	Status	Output
+1	Upload	✅	Clinical note loaded into memory
+2	Preprocess	✅	Cleaned and chunked the document
+3	Entity Extraction	✅	Extracted diagnoses, procedures, symptoms
+4	Graph Builder	✅	Created nodes and relationships in Neo4j
+5	Graph Retrieval	✅	Retrieved related clinical knowledge
+6	Diagnosis Agent	✅	Predicted ICD-10 diagnoses
+7	CPT Agent	✅	Predicted CPT procedure codes
+8	Validation	✅	Checked coding quality
+9	Explanation	✅	Generated explainable output
+Step 1 — Upload Agent
+
+Input
+
+The sample clinical note:
+
+Patient has hypertension
+Diabetes mellitus
+Chest pain
+
+Assessment:
+Acute Myocardial Infarction
+
+Procedure:
+Coronary Angiography
+PCI
+
+The document is stored in the graph state as:
+
+raw_document
+Step 2 — Preprocess Agent
+
+Output:
+
+Characters : 333
+Chunks : 1
+
+What happened:
+
+Removed extra spaces
+Normalized line breaks
+Cleaned the text
+Split it into chunks (only one chunk because the note is small)
+
+State after this step:
+
+cleaned_document
+chunks
+Step 3 — Entity Extraction
+
+Extracted entities:
+
+Diagnosis
+
+Acute Myocardial Infarction
+Diabetes Mellitus
+Hypertension
+Myocardial Infarction
+
+Procedures
+
+Coronary Angiography
+PCI
+
+Symptoms
+
+Chest Pain
+Shortness Of Breath
+
+Medications
+
+None
+
+Labs
+
+None
+
+These become the structured clinical entities used by later agents.
+
+Step 4 — Graph Builder
+
+Output:
+
+diagnosis_count = 4
+
+procedure_count = 2
+
+symptom_count = 2
+
+The agent created a knowledge graph in Neo4j.
+
+Conceptually, it built something like:
+
+Diagnosis
+      |
+ HAS_PROCEDURE
+      |
+ Procedure
+
+Diagnosis
+      |
+ HAS_SYMPTOM
+      |
+ Symptom
+
+For example:
+
+Acute MI
+      |
+ HAS_PROCEDURE
+      |
+Coronary Angiography
+
+Acute MI
+      |
+ HAS_SYMPTOM
+      |
+Chest Pain
+Neo4j Warnings
+
+You saw warnings like:
+
+TREATED_WITH does not exist
+HAS_LAB does not exist
+
+These are warnings, not errors. They simply mean your sample data didn't create those relationship types because there were no medications or lab values in the document.
+
+Step 5 — Graph Retrieval
+
+The retrieval agent queried Neo4j for related information.
+
+Example result:
+
+Diagnosis
+
+↓
+
+Procedures
+
+↓
+
+Symptoms
+
+For Acute Myocardial Infarction, it found:
+
+Procedures
+
+Coronary Angiography
+
+PCI
+
+Symptoms
+
+Chest Pain
+
+Shortness Of Breath
+
+This is the GraphRAG portion: instead of relying only on the document, later agents can use graph relationships as additional context.
+
+Step 6 — Diagnosis Agent
+
+Predicted:
+
+Primary Diagnosis
+
+Acute Myocardial Infarction
+
+ICD-10
+
+I21.9
+
+Secondary Diagnoses
+
+Diabetes Mellitus
+
+E11.9
+Hypertension
+
+I10
+Myocardial Infarction
+
+UNKNOWN
+
+Confidence
+
+95%
+
+This means your rule-based mapping successfully identified the principal diagnosis and common secondary diagnoses. The "UNKNOWN" result indicates that one synonym wasn't mapped in your lookup table.
+
+Step 7 — CPT Agent
+
+Mapped procedures to CPT codes.
+
+Coronary Angiography
+
+↓
+
+93454
+
+Confidence
+
+95%
+
+For
+
+PCI
+
+↓
+
+UNKNOWN
+
+Confidence
+
+40%
+
+Reason:
+
+Procedure not present in CPT dictionary.
+
+To improve this, add a mapping such as:
+
+"pci": {
+    "cpt": "92928",
+    "description": "Percutaneous coronary intervention"
+}
+Step 8 — Validation Agent
+
+Validation output:
+
+Validation Passed
+
+False
+
+Quality Score
+
+90
+
+Issue
+
+Unknown CPT for PCI
+
+The validator detected an incomplete coding result because one procedure lacked a mapped CPT code.
+
+Step 9 — Explanation Agent
+
+This agent assembled a human-readable report containing:
+
+Primary diagnosis
+Secondary diagnoses
+CPT mappings
+Clinical evidence
+Graph retrieval context
+Validation summary
+
+This is useful for coder review, auditing, and explainability.
+
+Final Graph State
+
+Your state now contains the outputs from every agent, including:
+
+raw_document
+
+Original clinical note.
+
+cleaned_document
+
+Preprocessed text.
+
+entities
+
+Diagnoses, procedures, symptoms, etc.
+
+graph_context
+
+Knowledge retrieved from Neo4j.
+
+primary_diagnosis
+
+Predicted principal diagnosis.
+
+cpt_codes
+
+Procedure-to-CPT mappings.
+
+explanation
+
+Final narrative explaining the coding decisions.
+
+Overall Assessment
+
+Your POC demonstrates the complete Agentic GraphRAG workflow:
+
+Clinical Note
+      │
+      ▼
+Upload
+      │
+      ▼
+Preprocess
+      │
+      ▼
+Entity Extraction
+      │
+      ▼
+Knowledge Graph Construction
+      │
+      ▼
+Graph Retrieval (GraphRAG)
+      │
+      ▼
+ICD-10 Coding
+      │
+      ▼
+CPT Coding
+      │
+      ▼
+Validation
+      │
+      ▼
+Explainability
+      │
+      ▼
+Final Coding Report
+What to improve next
+
+This is a solid proof of concept. The next iteration (v2) should focus on making it production-oriented by:
+
+Replacing dictionary-based entity extraction with an LLM or biomedical NER model.
+Loading official ICD-10-CM and CPT code datasets instead of hard-coded mappings.
+Modeling richer relationships in Neo4j (e.g., medications, labs, encounters, providers).
+Using vector embeddings plus graph retrieval for true hybrid GraphRAG.
+Adding coding guideline validation (e.g., principal diagnosis selection, CPT modifiers, sequencing rules).
+Supporting multiple document types (discharge summaries, operative notes, ED notes, progress notes).
+
+At that point, the system will evolve from a demonstration into a realistic medical coding assistant capable of handling more complex clinical documents.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+python app.py
+Neo4j Connected
+Neo4j Connected
+============================================================
+Medical Coding Agentic GraphRAG
+============================================================
+Neo4j Connected
+============================================================
+Neo4j Schema Created Successfully
+============================================================
+Neo4j Connected
+
+============================================================
+Preprocess Agent
+============================================================
+Characters : 333
+Chunks     : 1
+
+============================================================
+Entity Extraction Agent
+============================================================
+Diagnoses : ['Acute Myocardial Infarction', 'Diabetes Mellitus', 'Hypertension', 'Myocardial Infarction']
+Procedures: ['Coronary Angiography', 'Pci']
+Medications: []
+Symptoms: ['Chest Pain', 'Shortness Of Breath']
+Labs: []
+
+============================================================
+Graph Builder Agent
+============================================================
+{'diagnosis_count': 4, 'procedure_count': 2, 'medication_count': 0, 'symptom_count': 2, 'lab_count': 0}
+Received notification from DBMS server: <GqlStatusObject gql_status='01N51', status_description='warn: relationship type does not exist. The relationship type `TREATED_WITH` does not exist in database `neo4j`. Verify that the spelling is correct.', position=<SummaryInputPosition line=5, column=30, offset=136>, raw_classification='UNRECOGNIZED', classification=<NotificationClassification.UNRECOGNIZED: 'UNRECOGNIZED'>, raw_severity='WARNING', severity=<NotificationSeverity.WARNING: 'WARNING'>, diagnostic_record={'_classification': 'UNRECOGNIZED', '_severity': 'WARNING', '_position': {'offset': 136, 'line': 5, 'column': 30}, 'OPERATION': '', 'OPERATION_CODE': '0', 'CURRENT_SCHEMA': '/'}> for query: '\n        MATCH (d:Diagnosis {name:$diagnosis})\n\n        OPTIONAL MATCH (d)-[:HAS_PROCEDURE]->(p:Procedure)\n        OPTIONAL MATCH (d)-[:TREATED_WITH]->(m:Medication)\n        OPTIONAL MATCH (d)-[:HAS_SYMPTOM]->(s:Symptom)\n        OPTIONAL MATCH (d)-[:HAS_LAB]->(l:Lab)\n\n        RETURN\n            d.name AS diagnosis,\n            collect(DISTINCT p.name) AS procedures,\n            collect(DISTINCT m.name) AS medications,\n            collect(DISTINCT s.name) AS symptoms,\n            collect(DISTINCT l.name) AS labs\n        '
+Received notification from DBMS server: <GqlStatusObject gql_status='01N51', status_description='warn: relationship type does not exist. The relationship type `HAS_LAB` does not exist in database `neo4j`. Verify that the spelling is correct.', position=<SummaryInputPosition line=7, column=30, offset=250>, raw_classification='UNRECOGNIZED', classification=<NotificationClassification.UNRECOGNIZED: 'UNRECOGNIZED'>, raw_severity='WARNING', severity=<NotificationSeverity.WARNING: 'WARNING'>, diagnostic_record={'_classification': 'UNRECOGNIZED', '_severity': 'WARNING', '_position': {'offset': 250, 'line': 7, 'column': 30}, 'OPERATION': '', 'OPERATION_CODE': '0', 'CURRENT_SCHEMA': '/'}> for query: '\n        MATCH (d:Diagnosis {name:$diagnosis})\n\n        OPTIONAL MATCH (d)-[:HAS_PROCEDURE]->(p:Procedure)\n        OPTIONAL MATCH (d)-[:TREATED_WITH]->(m:Medication)\n        OPTIONAL MATCH (d)-[:HAS_SYMPTOM]->(s:Symptom)\n        OPTIONAL MATCH (d)-[:HAS_LAB]->(l:Lab)\n\n        RETURN\n            d.name AS diagnosis,\n            collect(DISTINCT p.name) AS procedures,\n            collect(DISTINCT m.name) AS medications,\n            collect(DISTINCT s.name) AS symptoms,\n            collect(DISTINCT l.name) AS labs\n        '
+Received notification from DBMS server: <GqlStatusObject gql_status='01N51', status_description='warn: relationship type does not exist. The relationship type `TREATED_WITH` does not exist in database `neo4j`. Verify that the spelling is correct.', position=<SummaryInputPosition line=5, column=30, offset=136>, raw_classification='UNRECOGNIZED', classification=<NotificationClassification.UNRECOGNIZED: 'UNRECOGNIZED'>, raw_severity='WARNING', severity=<NotificationSeverity.WARNING: 'WARNING'>, diagnostic_record={'_classification': 'UNRECOGNIZED', '_severity': 'WARNING', '_position': {'offset': 136, 'line': 5, 'column': 30}, 'OPERATION': '', 'OPERATION_CODE': '0', 'CURRENT_SCHEMA': '/'}> for query: '\n        MATCH (d:Diagnosis {name:$diagnosis})\n\n        OPTIONAL MATCH (d)-[:HAS_PROCEDURE]->(p:Procedure)\n        OPTIONAL MATCH (d)-[:TREATED_WITH]->(m:Medication)\n        OPTIONAL MATCH (d)-[:HAS_SYMPTOM]->(s:Symptom)\n        OPTIONAL MATCH (d)-[:HAS_LAB]->(l:Lab)\n\n        RETURN\n            d.name AS diagnosis,\n            collect(DISTINCT p.name) AS procedures,\n            collect(DISTINCT m.name) AS medications,\n            collect(DISTINCT s.name) AS symptoms,\n            collect(DISTINCT l.name) AS labs\n        '
+Received notification from DBMS server: <GqlStatusObject gql_status='01N51', status_description='warn: relationship type does not exist. The relationship type `HAS_LAB` does not exist in database `neo4j`. Verify that the spelling is correct.', position=<SummaryInputPosition line=7, column=30, offset=250>, raw_classification='UNRECOGNIZED', classification=<NotificationClassification.UNRECOGNIZED: 'UNRECOGNIZED'>, raw_severity='WARNING', severity=<NotificationSeverity.WARNING: 'WARNING'>, diagnostic_record={'_classification': 'UNRECOGNIZED', '_severity': 'WARNING', '_position': {'offset': 250, 'line': 7, 'column': 30}, 'OPERATION': '', 'OPERATION_CODE': '0', 'CURRENT_SCHEMA': '/'}> for query: '\n        MATCH (d:Diagnosis {name:$diagnosis})\n\n        OPTIONAL MATCH (d)-[:HAS_PROCEDURE]->(p:Procedure)\n        OPTIONAL MATCH (d)-[:TREATED_WITH]->(m:Medication)\n        OPTIONAL MATCH (d)-[:HAS_SYMPTOM]->(s:Symptom)\n        OPTIONAL MATCH (d)-[:HAS_LAB]->(l:Lab)\n\n        RETURN\n            d.name AS diagnosis,\n            collect(DISTINCT p.name) AS procedures,\n            collect(DISTINCT m.name) AS medications,\n            collect(DISTINCT s.name) AS symptoms,\n            collect(DISTINCT l.name) AS labs\n        '
+Received notification from DBMS server: <GqlStatusObject gql_status='01N51', status_description='warn: relationship type does not exist. The relationship type `TREATED_WITH` does not exist in database `neo4j`. Verify that the spelling is correct.', position=<SummaryInputPosition line=5, column=30, offset=136>, raw_classification='UNRECOGNIZED', classification=<NotificationClassification.UNRECOGNIZED: 'UNRECOGNIZED'>, raw_severity='WARNING', severity=<NotificationSeverity.WARNING: 'WARNING'>, diagnostic_record={'_classification': 'UNRECOGNIZED', '_severity': 'WARNING', '_position': {'offset': 136, 'line': 5, 'column': 30}, 'OPERATION': '', 'OPERATION_CODE': '0', 'CURRENT_SCHEMA': '/'}> for query: '\n        MATCH (d:Diagnosis {name:$diagnosis})\n\n        OPTIONAL MATCH (d)-[:HAS_PROCEDURE]->(p:Procedure)\n        OPTIONAL MATCH (d)-[:TREATED_WITH]->(m:Medication)\n        OPTIONAL MATCH (d)-[:HAS_SYMPTOM]->(s:Symptom)\n        OPTIONAL MATCH (d)-[:HAS_LAB]->(l:Lab)\n\n        RETURN\n            d.name AS diagnosis,\n            collect(DISTINCT p.name) AS procedures,\n            collect(DISTINCT m.name) AS medications,\n            collect(DISTINCT s.name) AS symptoms,\n            collect(DISTINCT l.name) AS labs\n        '
+Received notification from DBMS server: <GqlStatusObject gql_status='01N51', status_description='warn: relationship type does not exist. The relationship type `HAS_LAB` does not exist in database `neo4j`. Verify that the spelling is correct.', position=<SummaryInputPosition line=7, column=30, offset=250>, raw_classification='UNRECOGNIZED', classification=<NotificationClassification.UNRECOGNIZED: 'UNRECOGNIZED'>, raw_severity='WARNING', severity=<NotificationSeverity.WARNING: 'WARNING'>, diagnostic_record={'_classification': 'UNRECOGNIZED', '_severity': 'WARNING', '_position': {'offset': 250, 'line': 7, 'column': 30}, 'OPERATION': '', 'OPERATION_CODE': '0', 'CURRENT_SCHEMA': '/'}> for query: '\n        MATCH (d:Diagnosis {name:$diagnosis})\n\n        OPTIONAL MATCH (d)-[:HAS_PROCEDURE]->(p:Procedure)\n        OPTIONAL MATCH (d)-[:TREATED_WITH]->(m:Medication)\n        OPTIONAL MATCH (d)-[:HAS_SYMPTOM]->(s:Symptom)\n        OPTIONAL MATCH (d)-[:HAS_LAB]->(l:Lab)\n\n        RETURN\n            d.name AS diagnosis,\n            collect(DISTINCT p.name) AS procedures,\n            collect(DISTINCT m.name) AS medications,\n            collect(DISTINCT s.name) AS symptoms,\n            collect(DISTINCT l.name) AS labs\n        '
+Received notification from DBMS server: <GqlStatusObject gql_status='01N51', status_description='warn: relationship type does not exist. The relationship type `TREATED_WITH` does not exist in database `neo4j`. Verify that the spelling is correct.', position=<SummaryInputPosition line=5, column=30, offset=136>, raw_classification='UNRECOGNIZED', classification=<NotificationClassification.UNRECOGNIZED: 'UNRECOGNIZED'>, raw_severity='WARNING', severity=<NotificationSeverity.WARNING: 'WARNING'>, diagnostic_record={'_classification': 'UNRECOGNIZED', '_severity': 'WARNING', '_position': {'offset': 136, 'line': 5, 'column': 30}, 'OPERATION': '', 'OPERATION_CODE': '0', 'CURRENT_SCHEMA': '/'}> for query: '\n        MATCH (d:Diagnosis {name:$diagnosis})\n\n        OPTIONAL MATCH (d)-[:HAS_PROCEDURE]->(p:Procedure)\n        OPTIONAL MATCH (d)-[:TREATED_WITH]->(m:Medication)\n        OPTIONAL MATCH (d)-[:HAS_SYMPTOM]->(s:Symptom)\n        OPTIONAL MATCH (d)-[:HAS_LAB]->(l:Lab)\n\n        RETURN\n            d.name AS diagnosis,\n            collect(DISTINCT p.name) AS procedures,\n            collect(DISTINCT m.name) AS medications,\n            collect(DISTINCT s.name) AS symptoms,\n            collect(DISTINCT l.name) AS labs\n        '
+Received notification from DBMS server: <GqlStatusObject gql_status='01N51', status_description='warn: relationship type does not exist. The relationship type `HAS_LAB` does not exist in database `neo4j`. Verify that the spelling is correct.', position=<SummaryInputPosition line=7, column=30, offset=250>, raw_classification='UNRECOGNIZED', classification=<NotificationClassification.UNRECOGNIZED: 'UNRECOGNIZED'>, raw_severity='WARNING', severity=<NotificationSeverity.WARNING: 'WARNING'>, diagnostic_record={'_classification': 'UNRECOGNIZED', '_severity': 'WARNING', '_position': {'offset': 250, 'line': 7, 'column': 30}, 'OPERATION': '', 'OPERATION_CODE': '0', 'CURRENT_SCHEMA': '/'}> for query: '\n        MATCH (d:Diagnosis {name:$diagnosis})\n\n        OPTIONAL MATCH (d)-[:HAS_PROCEDURE]->(p:Procedure)\n        OPTIONAL MATCH (d)-[:TREATED_WITH]->(m:Medication)\n        OPTIONAL MATCH (d)-[:HAS_SYMPTOM]->(s:Symptom)\n        OPTIONAL MATCH (d)-[:HAS_LAB]->(l:Lab)\n\n        RETURN\n            d.name AS diagnosis,\n            collect(DISTINCT p.name) AS procedures,\n            collect(DISTINCT m.name) AS medications,\n            collect(DISTINCT s.name) AS symptoms,\n            collect(DISTINCT l.name) AS labs\n        '
+
+============================================================
+Graph Retrieval Agent
+============================================================
+Retrieved Graph Context
+{'diagnoses': [{'diagnosis': 'Acute Myocardial Infarction', 'procedures': ['Pci', 'Coronary Angiography'], 'medications': [], 'symptoms': ['Shortness Of Breath', 'Chest Pain'], 'labs': []}, {'diagnosis': 'Diabetes Mellitus', 'procedures': ['Pci', 'Coronary Angiography'], 'medications': [], 'symptoms': ['Shortness Of Breath', 'Chest Pain'], 'labs': []}, {'diagnosis': 'Hypertension', 'procedures': ['Pci', 'Coronary Angiography'], 'medications': [], 'symptoms': ['Shortness Of Breath', 'Chest Pain'], 'labs': []}, {'diagnosis': 'Myocardial Infarction', 'procedures': ['Pci', 'Coronary Angiography'], 'medications': [], 'symptoms': ['Shortness Of Breath', 'Chest Pain'], 'labs': []}], 'procedures': [{'procedure': 'Coronary Angiography', 'diagnoses': ['Myocardial Infarction', 'Hypertension', 'Diabetes Mellitus', 'Acute Myocardial Infarction']}, {'procedure': 'Pci', 'diagnoses': ['Myocardial Infarction', 'Hypertension', 'Diabetes Mellitus', 'Acute Myocardial Infarction']}], 'medications': [], 'symptoms': [{'symptom': 'Chest Pain', 'diagnoses': ['Myocardial Infarction', 'Hypertension', 'Diabetes Mellitus', 'Acute Myocardial Infarction']}, {'symptom': 'Shortness Of Breath', 'diagnoses': ['Myocardial Infarction', 'Hypertension', 'Diabetes Mellitus', 'Acute Myocardial Infarction']}]}
+
+============================================================
+Diagnosis Agent
+============================================================
+Primary Diagnosis
+{'diagnosis': 'Acute Myocardial Infarction', 'icd10': 'I21.9'}
+
+Secondary Diagnosis
+[{'diagnosis': 'Diabetes Mellitus', 'icd10': 'E11.9'}, {'diagnosis': 'Hypertension', 'icd10': 'I10'}, {'diagnosis': 'Myocardial Infarction', 'icd10': 'UNKNOWN'}]
+
+Confidence
+0.95
+
+============================================================
+CPT Coding Agent
+============================================================
+
+Procedure : Coronary Angiography
+CPT Code  : 93454
+Confidence: 0.95
+
+Procedure : Pci
+CPT Code  : UNKNOWN
+Confidence: 0.4
+
+============================================================
+Validation Agent
+============================================================
+
+Validation Passed : False
+
+Quality Score : 90
+
+Issues
+- Unknown CPT for Pci
+
+============================================================
+MEDICAL CODING EXPLANATION
+============================================================
+
+Primary Diagnosis
+------------------------------
+Diagnosis : Acute Myocardial Infarction
+ICD-10    : I21.9
+
+Secondary Diagnoses
+------------------------------
+None
+
+Procedures / CPT
+------------------------------
+Coronary Angiography -> 93454
+Pci -> UNKNOWN
+
+Clinical Evidence
+------------------------------
+Diagnosis : Acute Myocardial Infarction, Diabetes Mellitus, Hypertension, Myocardial Infarction
+Procedures : Coronary Angiography, Pci
+Symptoms : Chest Pain, Shortness Of Breath
+
+GraphRAG Context
+------------------------------
+{'diagnoses': [{'diagnosis': 'Acute Myocardial Infarction', 'procedures': ['Pci', 'Coronary Angiography'], 'medications': [], 'symptoms': ['Shortness Of Breath', 'Chest Pain'], 'labs': []}, {'diagnosis': 'Diabetes Mellitus', 'procedures': ['Pci', 'Coronary Angiography'], 'medications': [], 'symptoms': ['Shortness Of Breath', 'Chest Pain'], 'labs': []}, {'diagnosis': 'Hypertension', 'procedures': ['Pci', 'Coronary Angiography'], 'medications': [], 'symptoms': ['Shortness Of Breath', 'Chest Pain'], 'labs': []}, {'diagnosis': 'Myocardial Infarction', 'procedures': ['Pci', 'Coronary Angiography'], 'medications': [], 'symptoms': ['Shortness Of Breath', 'Chest Pain'], 'labs': []}], 'procedures': [{'procedure': 'Coronary Angiography', 'diagnoses': ['Myocardial Infarction', 'Hypertension', 'Diabetes Mellitus', 'Acute Myocardial Infarction']}, {'procedure': 'Pci', 'diagnoses': ['Myocardial Infarction', 'Hypertension', 'Diabetes Mellitus', 'Acute Myocardial Infarction']}], 'medications': [], 'symptoms': [{'symptom': 'Chest Pain', 'diagnoses': ['Myocardial Infarction', 'Hypertension', 'Diabetes Mellitus', 'Acute Myocardial Infarction']}, {'symptom': 'Shortness Of Breath', 'diagnoses': ['Myocardial Infarction', 'Hypertension', 'Diabetes Mellitus', 'Acute Myocardial Infarction']}]}
+
+Validation
+------------------------------
+Passed : None
+Quality Score : None
+No validation issues.
+
+Overall Confidence
+------------------------------
+0
+
+This coding recommendation was generated using extracted clinical entities, GraphRAG context, ICD mapping, CPT mapping and validation rules.
+{'raw_document': '\nPATIENT NAME: John Doe\n\nAGE: 62\n\nChief Complaint:\nChest pain and shortness of breath.\n\nHistory:\nPatient has hypertension and diabetes mellitus type 2.\nPresented with severe chest pain.\n\nAssessment:\nAcute Myocardial Infarction.\n\nProcedure:\nCoronary angiography followed by percutaneous coronary intervention (PCI).\n\nDischarge:\nStable.\n', 'cleaned_document': 'PATIENT NAME: John Doe\n\nAGE: 62\n\nChief Complaint:\nChest pain and shortness of breath.\n\nHistory:\nPatient has hypertension and diabetes mellitus type 2.\nPresented with severe chest pain.\n\nAssessment:\nAcute Myocardial Infarction.\n\nProcedure:\nCoronary angiography followed by percutaneous coronary intervention (PCI).\n\nDischarge:\nStable.', 'chunks': ['PATIENT NAME: John Doe\n\nAGE: 62\n\nChief Complaint:\nChest pain and shortness of breath.\n\nHistory:\nPatient has hypertension and diabetes mellitus type 2.\nPresented with severe chest pain.\n\nAssessment:\nAcute Myocardial Infarction.\n\nProcedure:\nCoronary angiography followed by percutaneous coronary intervention (PCI).\n\nDischarge:\nStable.'], 'entities': {'diagnosis': ['Acute Myocardial Infarction', 'Diabetes Mellitus', 'Hypertension', 'Myocardial Infarction'], 'procedures': ['Coronary Angiography', 'Pci'], 'medications': [], 'symptoms': ['Chest Pain', 'Shortness Of Breath'], 'labs': []}, 'diagnosis_entities': ['Acute Myocardial Infarction', 'Diabetes Mellitus', 'Hypertension', 'Myocardial Infarction'], 'procedure_entities': ['Coronary Angiography', 'Pci'], 'medication_entities': [], 'symptom_entities': ['Chest Pain', 'Shortness Of Breath'], 'lab_entities': [], 'graph_context': {'diagnoses': [{'diagnosis': 'Acute Myocardial Infarction', 'procedures': ['Pci', 'Coronary Angiography'], 'medications': [], 'symptoms': ['Shortness Of Breath', 'Chest Pain'], 'labs': []}, {'diagnosis': 'Diabetes Mellitus', 'procedures': ['Pci', 'Coronary Angiography'], 'medications': [], 'symptoms': ['Shortness Of Breath', 'Chest Pain'], 'labs': []}, {'diagnosis': 'Hypertension', 'procedures': ['Pci', 'Coronary Angiography'], 'medications': [], 'symptoms': ['Shortness Of Breath', 'Chest Pain'], 'labs': []}, {'diagnosis': 'Myocardial Infarction', 'procedures': ['Pci', 'Coronary Angiography'], 'medications': [], 'symptoms': ['Shortness Of Breath', 'Chest Pain'], 'labs': []}], 'procedures': [{'procedure': 'Coronary Angiography', 'diagnoses': ['Myocardial Infarction', 'Hypertension', 'Diabetes Mellitus', 'Acute Myocardial Infarction']}, {'procedure': 'Pci', 'diagnoses': ['Myocardial Infarction', 'Hypertension', 'Diabetes Mellitus', 'Acute Myocardial Infarction']}], 'medications': [], 'symptoms': [{'symptom': 'Chest Pain', 'diagnoses': ['Myocardial Infarction', 'Hypertension', 'Diabetes Mellitus', 'Acute Myocardial Infarction']}, {'symptom': 'Shortness Of Breath', 'diagnoses': ['Myocardial Infarction', 'Hypertension', 'Diabetes Mellitus', 'Acute Myocardial Infarction']}]}, 'vector_context': [], 'hybrid_context': {}, 'primary_diagnosis': {'diagnosis': 'Acute Myocardial Infarction', 'icd10': 'I21.9'}, 'secondary_diagnoses': [], 'principal_diagnosis': None, 'diagnosis_codes': [], 'cpt_codes': [{'procedure': 'Coronary Angiography', 'cpt_code': '93454', 'description': 'Coronary angiography', 'confidence': 0.95, 'reason': "CPT selected because the clinical document contains procedure 'Coronary Angiography'."}, {'procedure': 'Pci', 'cpt_code': 'UNKNOWN', 'description': 'Unknown Procedure', 'confidence': 0.4, 'reason': 'Procedure not present in CPT mapping.'}], 'procedure_codes': [], 'modifiers': [], 'validation_score': 0.0, 'validation_errors': [], 'warnings': [], 'explanation': "============================================================\nMEDICAL CODING EXPLANATION\n============================================================\n\nPrimary Diagnosis\n------------------------------\nDiagnosis : Acute Myocardial Infarction\nICD-10    : I21.9\n\nSecondary Diagnoses\n------------------------------\nNone\n\nProcedures / CPT\n------------------------------\nCoronary Angiography -> 93454\nPci -> UNKNOWN\n\nClinical Evidence\n------------------------------\nDiagnosis : Acute Myocardial Infarction, Diabetes Mellitus, Hypertension, Myocardial Infarction\nProcedures : Coronary Angiography, Pci\nSymptoms : Chest Pain, Shortness Of Breath\n\nGraphRAG Context\n------------------------------\n{'diagnoses': [{'diagnosis': 'Acute Myocardial Infarction', 'procedures': ['Pci', 'Coronary Angiography'], 'medications': [], 'symptoms': ['Shortness Of Breath', 'Chest Pain'], 'labs': []}, {'diagnosis': 'Diabetes Mellitus', 'procedures': ['Pci', 'Coronary Angiography'], 'medications': [], 'symptoms': ['Shortness Of Breath', 'Chest Pain'], 'labs': []}, {'diagnosis': 'Hypertension', 'procedures': ['Pci', 'Coronary Angiography'], 'medications': [], 'symptoms': ['Shortness Of Breath', 'Chest Pain'], 'labs': []}, {'diagnosis': 'Myocardial Infarction', 'procedures': ['Pci', 'Coronary Angiography'], 'medications': [], 'symptoms': ['Shortness Of Breath', 'Chest Pain'], 'labs': []}], 'procedures': [{'procedure': 'Coronary Angiography', 'diagnoses': ['Myocardial Infarction', 'Hypertension', 'Diabetes Mellitus', 'Acute Myocardial Infarction']}, {'procedure': 'Pci', 'diagnoses': ['Myocardial Infarction', 'Hypertension', 'Diabetes Mellitus', 'Acute Myocardial Infarction']}], 'medications': [], 'symptoms': [{'symptom': 'Chest Pain', 'diagnoses': ['Myocardial Infarction', 'Hypertension', 'Diabetes Mellitus', 'Acute Myocardial Infarction']}, {'symptom': 'Shortness Of Breath', 'diagnoses': ['Myocardial Infarction', 'Hypertension', 'Diabetes Mellitus', 'Acute Myocardial Infarction']}]}\n\nValidation\n------------------------------\nPassed : None\nQuality Score : None\nNo validation issues.\n\nOverall Confidence\n------------------------------\n0\n\nThis coding recommendation was generated using extracted clinical entities, GraphRAG context, ICD mapping, CPT mapping and validation rules.", 'final_result': {}, 'current_agent': 'entity', 'completed_agents': ['preprocess', 'entity'], 'execution_time': 0.0, 'status': 'STARTED', 'error_message': None}

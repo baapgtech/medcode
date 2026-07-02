@@ -1,0 +1,6 @@
+ICD-10 Guidelines - Chapter 1
+
+- Infectious and parasitic diseases
+- Code A00-B99
+- Example: COVID-19 → U07.1
+- Sepsis → A41.9

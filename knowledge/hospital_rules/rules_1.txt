@@ -1,0 +1,6 @@
+Hospital Coding Rules
+
+1. Primary diagnosis must be reason for admission
+2. Do not assign CPT without documented procedure
+3. Use most specific ICD-10 code available
+4. Avoid unspecified codes unless necessary
